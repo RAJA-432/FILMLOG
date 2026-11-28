@@ -1,0 +1,258 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum ActivityType {
+  LOG_CREATED
+  LIST_CREATED
+  USER_FOLLOWED
+}
+
+enum Role {
+  USER
+  ADMIN
+}
+
+model User {
+  id           Int      @id @default(autoincrement())
+  username     String   @unique @db.VarChar(30)
+  email        String   @unique @db.VarChar(255)
+  passwordHash String   @map("password_hash") @db.VarChar(255)
+  role         Role     @default(USER)
+  bio          String?  @db.Text
+  avatarUrl    String?  @map("avatar_url") @db.VarChar(500)
+  createdAt    DateTime @default(now()) @map("created_at") @db.DateTime(3)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.DateTime(3)
+
+  logs          Log[]
+  watchlist     Watchlist[]
+  favorites     Favorite[]
+  lists         List[]
+  refreshTokens RefreshToken[]
+  following     Follow[]      @relation("Follower")
+  followers     Follow[]      @relation("Following")
+  activities    Activity[]    @relation("Actor")
+  targeted      Activity[]    @relation("Target")
+
+  @@map("users")
+}
+
+model RefreshToken {
+  id        Int       @id @default(autoincrement())
+  userId    Int       @map("user_id")
+  tokenHash String    @unique @map("token_hash") @db.Char(64)
+  expiresAt DateTime  @map("expires_at") @db.DateTime(3)
+  revokedAt DateTime? @map("revoked_at") @db.DateTime(3)
+  createdAt DateTime  @default(now()) @map("created_at") @db.DateTime(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("refresh_tokens")
+}
+
+model Movie {
+  id            Int      @id @default(autoincrement())
+  tmdbId        Int      @unique @map("tmdb_id")
+  slug          String   @unique @db.VarChar(300)
+  title         String   @db.VarChar(300)
+  originalTitle String?  @map("original_title") @db.VarChar(300)
+  releaseYear   Int?     @map("release_year") @db.SmallInt
+  runtime       Int?     @db.SmallInt
+  overview      String?  @db.Text
+  tagline       String?  @db.VarChar(500)
+  posterUrl     String?  @map("poster_url") @db.VarChar(500)
+  backdropUrl   String?  @map("backdrop_url") @db.VarChar(500)
+  avgRating     Decimal  @default(0) @map("avg_rating") @db.Decimal(4, 2)
+  ratingCount   Int      @default(0) @map("rating_count")
+  createdAt     DateTime @default(now()) @map("created_at") @db.DateTime(3)
+
+  genres        MovieGenre[]
+  cast          MovieCast[]
+  crew          MovieCrew[]
+  logs          Log[]
+  watchlistedBy Watchlist[]
+  favoritedBy   Favorite[]
+  listItems     ListItem[]
+
+  @@index([avgRating(sort: Desc)])
+  @@index([ratingCount(sort: Desc)])
+  @@index([releaseYear(sort: Desc)])
+  @@map("movies")
+}
+
+model Genre {
+  id     Int          @id @default(autoincrement())
+  name   String       @unique @db.VarChar(100)
+  slug   String       @unique @db.VarChar(100)
+  movies MovieGenre[]
+
+  @@map("genres")
+}
+
+model MovieGenre {
+  movieId Int @map("movie_id")
+  genreId Int @map("genre_id")
+
+  movie Movie @relation(fields: [movieId], references: [id], onDelete: Cascade)
+  genre Genre @relation(fields: [genreId], references: [id], onDelete: Cascade)
+
+  @@id([movieId, genreId])
+  @@index([genreId])
+  @@map("movie_genres")
+}
+
+model Person {
+  id        Int     @id @default(autoincrement())
+  tmdbId    Int?    @unique @map("tmdb_id")
+  name      String  @db.VarChar(255)
+  photoUrl  String? @map("photo_url") @db.VarChar(500)
+  castRoles MovieCast[]
+  crewRoles MovieCrew[]
+
+  @@map("persons")
+}
+
+model MovieCast {
+  id            Int    @id @default(autoincrement())
+  movieId       Int    @map("movie_id")
+  personId      Int    @map("person_id")
+  characterName String @default("") @map("character_name") @db.VarChar(255)
+  billingOrder  Int    @default(0) @map("billing_order") @db.SmallInt
+
+  movie  Movie  @relation(fields: [movieId], references: [id], onDelete: Cascade)
+  person Person @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@unique([movieId, personId, characterName])
+  @@index([movieId, billingOrder])
+  @@map("movie_cast")
+}
+
+model MovieCrew {
+  id          Int    @id @default(autoincrement())
+  movieId     Int    @map("movie_id")
+  personId    Int    @map("person_id")
+  job         String @db.VarChar(50)
+  creditOrder Int    @default(0) @map("credit_order") @db.SmallInt
+
+  movie  Movie  @relation(fields: [movieId], references: [id], onDelete: Cascade)
+  person Person @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@index([movieId, job, creditOrder])
+  @@map("movie_crew")
+}
+
+model Log {
+  id               Int      @id @default(autoincrement())
+  userId           Int      @map("user_id")
+  movieId          Int      @map("movie_id")
+  watchedOn        DateTime @map("watched_on") @db.Date
+  rating           Int?     @db.TinyInt
+  reviewText       String?  @map("review_text") @db.MediumText
+  containsSpoilers Boolean  @default(false) @map("contains_spoilers")
+  rewatch          Boolean  @default(false)
+  createdAt        DateTime @default(now()) @map("created_at") @db.DateTime(3)
+  updatedAt        DateTime @updatedAt @map("updated_at") @db.DateTime(3)
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  movie    Movie     @relation(fields: [movieId], references: [id], onDelete: Cascade)
+  activity Activity?
+
+  @@index([userId, watchedOn(sort: Desc), id(sort: Desc)])
+  @@index([movieId, createdAt(sort: Desc)])
+  @@map("logs")
+}
+
+model Watchlist {
+  userId    Int      @map("user_id")
+  movieId   Int      @map("movie_id")
+  createdAt DateTime @default(now()) @map("created_at") @db.DateTime(3)
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  movie Movie @relation(fields: [movieId], references: [id], onDelete: Cascade)
+
+  @@id([userId, movieId])
+  @@map("watchlists")
+}
+
+model Favorite {
+  userId   Int @map("user_id")
+  movieId  Int @map("movie_id")
+  position Int @db.TinyInt
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  movie Movie @relation(fields: [movieId], references: [id], onDelete: Cascade)
+
+  @@id([userId, movieId])
+  @@unique([userId, position])
+  @@map("favorites")
+}
+
+model Follow {
+  followerId  Int      @map("follower_id")
+  followingId Int      @map("following_id")
+  createdAt   DateTime @default(now()) @map("created_at") @db.DateTime(3)
+
+  follower  User @relation("Follower", fields: [followerId], references: [id], onDelete: Cascade)
+  following User @relation("Following", fields: [followingId], references: [id], onDelete: Cascade)
+
+  @@id([followerId, followingId])
+  @@index([followingId])
+  @@map("follows")
+}
+
+model List {
+  id          Int      @id @default(autoincrement())
+  userId      Int      @map("user_id")
+  name        String   @db.VarChar(255)
+  description String?  @db.Text
+  isPublic    Boolean  @default(true) @map("is_public")
+  createdAt   DateTime @default(now()) @map("created_at") @db.DateTime(3)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.DateTime(3)
+
+  user     User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items    ListItem[]
+  activity Activity?
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@map("lists")
+}
+
+model ListItem {
+  id       Int      @id @default(autoincrement())
+  listId   Int      @map("list_id")
+  movieId  Int      @map("movie_id")
+  position Int
+  addedAt  DateTime @default(now()) @map("added_at") @db.DateTime(3)
+
+  list  List  @relation(fields: [listId], references: [id], onDelete: Cascade)
+  movie Movie @relation(fields: [movieId], references: [id], onDelete: Cascade)
+
+  @@unique([listId, movieId])
+  @@index([listId, position])
+  @@map("list_items")
+}
+
+model Activity {
+  id           Int          @id @default(autoincrement())
+  actorId      Int          @map("actor_id")
+  type         ActivityType
+  logId        Int?         @unique @map("log_id")
+  listId       Int?         @unique @map("list_id")
+  targetUserId Int?         @map("target_user_id")
+  createdAt    DateTime     @default(now()) @map("created_at") @db.DateTime(3)
+
+  actor      User  @relation("Actor", fields: [actorId], references: [id], onDelete: Cascade)
+  targetUser User? @relation("Target", fields: [targetUserId], references: [id], onDelete: Cascade)
+  log        Log?  @relation(fields: [logId], references: [id], onDelete: Cascade)
+  list       List? @relation(fields: [listId], references: [id], onDelete: Cascade)
+
+  @@index([actorId, createdAt(sort: Desc), id(sort: Desc)])
+  @@index([createdAt(sort: Desc)])
+  @@map("activities")
+}

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="300" height="450" viewBox="0 0 300 450" role="img" aria-label="No poster available">
+  <rect width="300" height="450" fill="#e5e7eb"/>
+  <rect x="110" y="190" width="80" height="60" rx="6" fill="#9ca3af"/>
+  <circle cx="130" cy="206" r="6" fill="#e5e7eb"/>
+  <path d="M120 242l20-22 14 16 10-10 16 16z" fill="#e5e7eb"/>
+  <text x="150" y="300" text-anchor="middle" font-family="sans-serif" font-size="16" fill="#6b7280">No poster</text>
+</svg>

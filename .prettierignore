@@ -1,0 +1,4 @@
+node_modules
+dist
+mysql-data
+package-lock.json
